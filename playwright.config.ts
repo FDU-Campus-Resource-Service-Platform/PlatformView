@@ -5,6 +5,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5183',
     channel: process.env.PLAYWRIGHT_CHANNEL,
+    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE },
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',
   },
