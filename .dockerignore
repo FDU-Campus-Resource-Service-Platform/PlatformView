@@ -1,0 +1,14 @@
+**
+!index.html
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!vite.config.ts
+!playwright.config.ts
+!public/
+!public/**
+!src/
+!src/**
+!tests/
+!tests/**
