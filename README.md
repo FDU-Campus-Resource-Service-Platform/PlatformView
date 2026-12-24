@@ -1,0 +1,30 @@
+# PlatformView 校园资源服务平台
+
+本分支提供 M2 整教室预约的浏览器端页面。登录后可按账号权限提交和撤销申请、处理初审及终审、查看站内通知和查询 M2 审计。配套后端见 [PlatformCloud 的 M2 联调说明](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/95e66abe353149d8d2a095a5dcd06f6ff5c5a644/platform-classroom-service/README.md)。
+
+## 本地运行
+
+使用 Node.js 22.12+ 或 24 和 pnpm 11。在本机的 `.env.local` 中将 `API_PROXY_TARGET` 设为可访问的 APISIX 网关源地址，包含协议和端口，省略 `/api` 路径。执行以下命令，在 Vite 输出的本地地址打开页面。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+生产构建使用同源 `/api`。静态文件位于 `dist/`，页面使用哈希路由。登录令牌只存放在当前标签页的 sessionStorage。页面通过身份、资源、教室和支撑服务的公开接口访问业务数据，M1 座位占用由 M2 后端处理。
+
+## 模块接入
+
+- `src/api.ts` 处理登录、令牌、统一响应和会话失效。`src/main.ts` 注册路由，`src/App.vue` 管理导航。其他业务模块可与 `src/classroom/` 并列组织。
+- M2 根据本人列表、两级待办、收件箱和审计查询的只读响应显示入口。业务操作由后端再次鉴权。三人联调需要申请人、初审人、终审人三个不同身份。
+- 开始和结束时间采用上海本地时间。终审通过进入待座位确认，待确认和撤销中的申请每 8 秒刷新一次。后端列表仅提供房间 ID，已加载的目录可显示教学楼和教室名，其他记录显示教室编号。
+
+## 构建与测试
+
+```sh
+pnpm build
+pnpm exec playwright install chromium
+pnpm test
+```
+
+已安装 Chrome 时可用 `PLAYWRIGHT_CHANNEL=chrome pnpm test`。浏览器测试拦截 API 并使用独立样例，覆盖权限、时间校验、跨日预约、撤销、初审驳回、终审通过、通知已读、审计筛选、会话过期和手机布局。
