@@ -109,7 +109,8 @@ for (const first of [true, false]) {
     await expect(submit).toBeDisabled()
     await page.getByLabel('审批意见').fill('核验完成')
     await submit.click()
-    await expect(page.getByRole('status')).toContainText(first ? '已驳回' : '待座位确认')
+    const receipt = page.getByRole('status').filter({ hasText: '审批已提交' })
+    await expect(receipt).toContainText(first ? '已驳回' : '待座位确认')
     expect(writes[0]).toEqual({
       path: root + '/' + sample.id + (first ? '/first-review' : '/final-review'),
       body: { comment: '核验完成', decision: first ? 'REJECT' : 'APPROVE' },
