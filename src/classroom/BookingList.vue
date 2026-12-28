@@ -3,9 +3,10 @@ import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Check, CircleCheck, DoorOpen, X } from '@lucide/vue'
 import { ApiError, errorMessage, request } from '../api'
-import { applications, canCancel, interval, roomLabel, statuses, submittedId, type Booking, type Status } from './model'
-import { usePage } from './usePage'
-import ListPanel from './ListPanel.vue'
+import { applications, canCancel, interval, statuses, submittedId, type Booking, type Status } from './model'
+import { roomLabel } from '../shared/rooms'
+import { usePage } from '../shared/usePage'
+import ListPanel from '../shared/ListPanel.vue'
 
 const route = useRoute()
 const queue = String(route.name)
