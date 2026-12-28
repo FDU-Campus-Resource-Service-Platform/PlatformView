@@ -15,6 +15,7 @@ const router = createRouter({
     { path: '/classroom/final-review', name: 'final-review', component: BookingList },
     { path: '/notifications', name: 'notifications', component: ActivityPage },
     { path: '/classroom/audit', name: 'audit', component: ActivityPage },
+    { path: '/maintenance', name: 'maintenance', component: () => import('./maintenance/TicketPage.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/classroom/apply' },
   ],
   scrollBehavior: () => ({ top: 0 }),

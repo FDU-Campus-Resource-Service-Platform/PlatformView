@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, CalendarDays, ClipboardCheck, FileText, Landmark, LogOut, ScrollText } from '@lucide/vue'
+import { Bell, CalendarDays, ClipboardCheck, FileText, Landmark, LogOut, ScrollText, Wrench } from '@lucide/vue'
 import LoginPage from './LoginPage.vue'
 import { ApiError, logout, request, restoreSession, user } from './api'
 import { applications } from './classroom/model'
+import { tickets, type TicketAccess } from './maintenance/model'
 
 const route = useRoute()
 const router = useRouter()
@@ -12,6 +13,7 @@ const restoring = ref(true)
 const loading = ref(false)
 const signingOut = ref(false)
 const allowed = ref<string[]>([])
+const maintenance = ref<TicketAccess>()
 const failed = ref(false)
 const nav = [
   { name: 'apply', title: '预约教室', icon: CalendarDays },
@@ -19,6 +21,7 @@ const nav = [
   { name: 'first-review', title: '初审待办', icon: ClipboardCheck },
   { name: 'final-review', title: '终审待办', icon: ClipboardCheck },
   { name: 'audit', title: '操作审计', icon: ScrollText },
+  { name: 'maintenance', title: '物业报修', icon: Wrench },
 ]
 const links = computed(() => nav.filter(item => allowed.value.includes(item.name)))
 let generation = 0
@@ -27,9 +30,21 @@ let generation = 0
 async function access() {
   const current = ++generation
   allowed.value = []
+  maintenance.value = undefined
   failed.value = false
   if (!user.value) return
   loading.value = true
+  // 报修可以独立上线。其他业务已有可用入口时，不等待报修权限请求。
+  let maintenanceFailed = false
+  const accessCheck = request<TicketAccess>(tickets + '/access').then(value => {
+    if (current !== generation || !user.value) return
+    if (value.report || value.dispatch || value.operate) {
+      maintenance.value = value
+      allowed.value.push('maintenance')
+    }
+  }).catch(error => {
+    maintenanceFailed = !(error instanceof ApiError && [1231, 403, 1221].includes(error.code))
+  })
   const resources = [
     { names: ['apply', 'mine'], path: applications + '/mine?' },
     { names: ['first-review'], path: applications + '/first-review?' },
@@ -43,8 +58,13 @@ async function access() {
     if (result.status === 'fulfilled') allowed.value.push(...resources[i].names)
     else if (!(result.reason instanceof ApiError && [1231, 403, 1221].includes(result.reason.code))) failed.value = true
   }
+  if (!links.value.length || route.name === 'maintenance') {
+    await accessCheck
+    if (current === generation && maintenanceFailed) failed.value = true
+  }
+  if (current !== generation || !user.value) return
   if (allowed.value.length && !allowed.value.includes(String(route.name))) {
-    await router.replace({ name: allowed.value[0] })
+    await router.replace({ name: links.value[0]?.name ?? allowed.value[0] })
   }
   loading.value = false
 }
@@ -88,7 +108,8 @@ onMounted(async () => {
       <div v-if="loading" class="empty" role="status">正在加载可用功能…</div>
       <template v-else>
         <div v-if="failed" class="warning" role="alert">部分服务暂时无法连接。<button @click="access">重新加载</button></div>
-        <RouterView v-if="allowed.includes(String(route.name))" :key="String(route.name)" />
+        <RouterView v-if="allowed.includes(String(route.name))" :key="String(route.name)"
+          v-bind="route.name === 'maintenance' ? { access: maintenance } : {}" />
         <section v-else-if="!failed" class="panel empty">
           <h2>暂无此页面的访问权限</h2>
           <p>请联系管理员核对账号权限。</p>

@@ -31,6 +31,7 @@ async function setup(page: Page, role: 'applicant' | 'reviewer' | 'all' = 'all')
     expect(req.headers().authorization).toBe('Bearer test-session')
     if (path === '/api/identity/me') return respond(user)
     if (path === '/api/identity/logout') return respond(null)
+    if (path === '/api/maintenance/tickets/access') return route.fulfill({ status: 503 })
     if (path in rooms) return respond(rooms[path as keyof typeof rooms])
     if (req.method() === 'POST') {
       const body = req.postDataJSON()
