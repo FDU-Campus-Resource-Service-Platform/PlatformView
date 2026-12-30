@@ -69,6 +69,7 @@ async function setup(page: Page, role: 'applicant' | 'reviewer' | 'all' = 'all')
   await page.getByLabel('密码', { exact: true }).fill('test-password')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByRole('navigation')).toBeVisible()
+  if (role === 'applicant') await expect(page.getByRole('combobox').last()).toBeEnabled()
   return { writes, mine }
 }
 
@@ -146,6 +147,96 @@ test('申请成功与待确认分开展示，撤销中禁用重复操作', async
   mine[0].status = 'CONFIRMED'
   await page.getByRole('button', { name: '刷新' }).click()
   await expect(page.getByText('预约成功')).toBeVisible()
+})
+
+const roomOptions = [
+  { id: 42, name: '开放教室', status: 'ACTIVE', organizationId: null },
+  { id: 43, name: '本系教室', status: 'ACTIVE', organizationId: 7 },
+  { id: 44, name: '其他院系', status: 'ACTIVE', organizationId: 8 },
+  { id: 45, name: '本系停用', status: 'INACTIVE', organizationId: 7 },
+]
+
+test('限定教室只认直接归属，提交遇到范围变化时刷新并保留表单', async ({ page }) => {
+  const { writes } = await setup(page, 'applicant')
+  let member = true
+  await page.route('**/api/resources/floors/3/rooms', route =>
+    route.fulfill({ json: { code: 200, data: roomOptions } }))
+  await page.route('**/api/identity/me/organizations', route => {
+    expect(route.request().headers().authorization).toBe('Bearer test-session')
+    return route.fulfill({ json: { code: 200, data: member ? [{ id: 7, parentId: 8 }] : [] } })
+  })
+  await page.route('**/api/classroom/applications', route => {
+    if (!member) return route.fallback()
+    member = false
+    return route.fulfill({ json: { code: 8112, msg: '目录变更' } })
+  })
+  await page.reload()
+  const room = page.getByRole('combobox').last()
+  await expect(room.locator('option')).toHaveText(['请选择教室', '开放教室', '本系教室'])
+  await room.selectOption('43')
+  await page.getByLabel('申请用途').fill('项目说明会')
+  await page.getByLabel('开始时间').fill('08:45')
+  const submit = page.getByRole('button', { name: '提交申请' })
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('请重新选择')
+  await expect(room.locator('option')).toHaveText(['请选择教室', '开放教室'])
+  await expect(page.getByLabel('申请用途')).toHaveValue('项目说明会')
+  await expect(page.getByLabel('开始时间')).toHaveValue('08:45')
+  await expect(submit).toBeDisabled()
+  await room.selectOption('42')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await submit.click()
+  await expect(page.getByText('项目说明会')).toBeVisible()
+  expect(writes).toHaveLength(1)
+  expect(writes[0].body.roomId).toBe(42)
+  expect(writes[0].body).not.toHaveProperty('applicantId')
+})
+
+test('院系目录暂时失败时只开放公共教室，重试可恢复受限教室', async ({ page }) => {
+  await setup(page, 'applicant')
+  await page.route('**/api/resources/floors/3/rooms', route =>
+    route.fulfill({ json: { code: 200, data: roomOptions } }))
+  let offline = true
+  await page.route('**/api/identity/me/organizations', route => offline
+    ? route.fulfill({ status: 503 })
+    : route.fulfill({ json: { code: 200, data: [{ id: 7 }] } }))
+  await page.reload()
+  const room = page.getByRole('combobox').last()
+  await expect(page.getByRole('alert')).toContainText('只显示全校开放')
+  await expect(room.locator('option')).toHaveText(['请选择教室', '开放教室'])
+  offline = false
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(room.locator('option')).toHaveText(['请选择教室', '开放教室', '本系教室'])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('无可申请教室时不允许提交，恢复后重新选择', async ({ page }) => {
+  await setup(page, 'applicant')
+  await page.route('**/api/resources/floors/3/rooms', route =>
+    route.fulfill({ json: { code: 200, data: roomOptions.slice(1) } }))
+  let groups: { id: number }[] = []
+  await page.route('**/api/identity/me/organizations', route =>
+    route.fulfill({ json: { code: 200, data: groups } }))
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('没有可申请的教室')
+  await page.getByLabel('申请用途').fill('研讨会')
+  await expect(page.getByRole('combobox').last()).toBeDisabled()
+  await expect(page.getByRole('button', { name: '提交申请' })).toBeDisabled()
+  groups = [{ id: 7 }]
+  await page.getByRole('button', { name: '重试' }).click()
+  await page.getByRole('combobox').last().selectOption('43')
+  await expect(page.getByRole('button', { name: '提交申请' })).toBeEnabled()
+})
+
+test('手机上清楚展示未占用原因和后续操作', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  const { mine } = await setup(page, 'applicant')
+  mine.push({ ...sample, status: 'SEAT_CONFLICT' })
+  await page.getByRole('link', { name: '我的申请' }).click()
+  await expect(page.locator('.badge')).toHaveText('预约未成功')
+  await expect(page.getByText(/教室不可用或时段冲突/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '撤销申请' })).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
 })
 
 test('跨日时段须有有效结束日期，按上海本地时间提交', async ({ page }) => {
