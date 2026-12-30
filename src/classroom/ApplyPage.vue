@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { matchesSubmission } from './receipts'
 import { ArrowRight, CalendarDays, ChevronDown, Clock3, MapPin, Send } from '@lucide/vue'
 import { ApiError, request, errorMessage } from '../api'
 import { applications, rememberRoom, shanghaiNow, submittedId, type Booking } from './model'
@@ -91,10 +92,12 @@ async function submit() {
   busy.value = true
   message.value = ''
   try {
-    const booking = await request<Booking>(applications, {
-      floorId, roomId, purpose: purpose.value.trim(), startsAt: startsAt.value, endsAt: endsAt.value,
-    })
-    if (!booking?.id) throw new Error()
+    const payload = { floorId, roomId, purpose: purpose.value.trim(), startsAt: startsAt.value, endsAt: endsAt.value }
+    const booking = await request<Booking>(applications, payload)
+    if (!matchesSubmission(booking, payload)) {
+      message.value = '提交回执与申请不符，请先查看“我的申请”，避免重复提交。'
+      return
+    }
     submittedId.value = booking.id
     await router.push({ name: 'mine' })
   } catch (error) {
