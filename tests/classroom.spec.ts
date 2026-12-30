@@ -119,6 +119,68 @@ for (const first of [true, false]) {
   })
 }
 
+test('提交回执所指的教室有误时不提示成功，也不自动重发', async ({ page }) => {
+  await setup(page, 'applicant')
+  let attempts = 0
+  await page.route('**/api/classroom/applications', route => {
+    attempts++
+    const data = { ...sample, ...route.request().postDataJSON(), roomId: 99 }
+    return route.fulfill({ json: { code: 200, data } })
+  })
+  await page.getByRole('combobox').last().selectOption('42')
+  await page.getByLabel('申请用途').fill('课程研讨')
+  await page.getByRole('button', { name: '提交申请' }).click()
+  await expect(page.getByRole('alert')).toContainText('请先查看“我的申请”')
+  await expect(page.getByLabel('申请用途')).toHaveValue('课程研讨')
+  await expect(page.getByText('申请已提交', { exact: false })).toHaveCount(0)
+  expect(attempts).toBe(1)
+})
+
+test('新申请排在下一页时仍能核对本次申请编号', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await setup(page, 'applicant')
+  const earlierPage = Array.from({ length: 10 }, (_, i) => ({ ...sample, id: 'older-' + i }))
+  await page.route('**/api/classroom/applications/mine?**', route =>
+    route.fulfill({ json: { code: 200, data: earlierPage } }))
+  await page.getByRole('combobox').last().selectOption('42')
+  await page.getByLabel('申请用途').fill('临时讨论')
+  await page.getByRole('button', { name: '提交申请' }).click()
+  await expect(page.locator('.record')).toHaveCount(10)
+  await expect(page.getByRole('status')).toContainText(sample.id)
+  await expect(page.getByRole('status')).toContainText('等待初审')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})
+
+test('终审误回预约成功时不越过座位确认，重新读取待办', async ({ page }) => {
+  await setup(page, 'reviewer')
+  await page.getByRole('link', { name: '终审待办' }).click()
+  let saves = 0
+  await page.route('**/api/classroom/applications/*/final-review', route => {
+    saves++
+    return route.fulfill({ json: { code: 200, data: 'CONFIRMED' } })
+  })
+  await page.getByText('处理审批').click()
+  await page.getByLabel('审批意见').fill('同意')
+  await page.getByRole('button', { name: '确认通过' }).click()
+  await expect(page.getByRole('alert')).toContainText('回执')
+  await expect(page.getByText('审批已提交', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('处理审批')).toBeVisible()
+  expect(saves).toBe(1)
+})
+
+test('撤销回执必须是撤销中或已撤销', async ({ page }) => {
+  const { mine } = await setup(page, 'applicant')
+  mine.push({ ...sample, status: 'CONFIRMED' })
+  await page.route('**/api/classroom/applications/*/cancel', route =>
+    route.fulfill({ json: { code: 200, data: 'FINAL_REVIEW' } }))
+  await page.getByRole('link', { name: '我的申请' }).click()
+  await page.getByRole('button', { name: '撤销申请' }).click()
+  await page.getByRole('button', { name: '确认撤销' }).click()
+  await expect(page.getByRole('alert')).toContainText('回执')
+  await expect(page.locator('.badge')).toHaveText('预约成功')
+  await expect(page.locator('.success')).toHaveCount(0)
+})
+
 test('移动端可读通知、筛选审计，页面不横向溢出', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await setup(page)
