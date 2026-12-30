@@ -31,6 +31,7 @@ async function setup(page: Page, role: 'applicant' | 'reviewer' | 'all' = 'all')
     expect(req.headers().authorization).toBe('Bearer test-session')
     if (path === '/api/identity/me') return respond(user)
     if (path === '/api/identity/logout') return respond(null)
+    if (path === '/api/maintenance/tickets/access') return route.fulfill({ status: 503 })
     if (path in rooms) return respond(rooms[path as keyof typeof rooms])
     if (req.method() === 'POST') {
       const body = req.postDataJSON()
@@ -218,6 +219,73 @@ const roomOptions = [
   { id: 45, name: '本系停用', status: 'INACTIVE', organizationId: 7 },
 ]
 
+test('同一账号切换预约与报修时，只有预约按院系过滤，两边都排除停用房间', async ({ page }) => {
+  await setup(page, 'applicant')
+  await page.route('**/api/maintenance/tickets/access', route =>
+    route.fulfill({ json: { code: 200, data: { report: true, dispatch: false, operate: false, accept: true } } }))
+  await page.route('**/api/maintenance/tickets/mine?**', route =>
+    route.fulfill({ json: { code: 200, data: [] } }))
+  await page.route('**/api/resources/floors/3/rooms', route =>
+    route.fulfill({ json: { code: 200, data: roomOptions } }))
+  await page.route('**/api/resources/rooms/44/seats', route =>
+    route.fulfill({ json: { code: 200, data: [{ id: 6, name: '靠窗座位', code: '06' }] } }))
+  let lookups = 0
+  await page.route('**/api/identity/me/organizations', route => {
+    lookups++
+    return route.fulfill({ json: { code: 200, data: [{ id: 7 }] } })
+  })
+  await page.reload()
+  const room = page.getByRole('combobox', { name: /教室/ })
+  const options = room.locator('option')
+  await expect(options).toHaveText(['请选择教室', '开放教室', '本系教室'])
+  await page.getByRole('link', { name: '物业报修' }).click()
+  await page.getByRole('button', { name: '发起报修' }).click()
+  await expect(options).toHaveText(['请选择教室', '开放教室', '本系教室', '其他院系'])
+  await room.selectOption('44')
+  await page.getByRole('combobox', { name: /座位/ }).selectOption('6')
+  expect(lookups).toBe(1)
+  await page.getByRole('link', { name: '预约教室' }).click()
+  await expect(options).toHaveText(['请选择教室', '开放教室', '本系教室'])
+  await expect(room.locator('option:checked')).toHaveText('请选择教室')
+  await page.getByLabel('申请用途').fill('切回预约后需重新选房')
+  await expect(page.getByRole('button', { name: '提交申请' })).toBeDisabled()
+  expect(lookups).toBe(2)
+})
+
+test('切换楼层后旧的院系响应不能覆盖新楼层的教室选择', async ({ page }) => {
+  const { writes } = await setup(page, 'applicant')
+  await page.route('**/api/resources/buildings/2/floors', route =>
+    route.fulfill({ json: { code: 200, data: [{ id: 3, name: '二楼' }, { id: 4, name: '三楼' }] } }))
+  await page.route('**/api/resources/floors/3/rooms', route =>
+    route.fulfill({ json: { code: 200, data: roomOptions } }))
+  await page.route('**/api/resources/floors/4/rooms', route =>
+    route.fulfill({ json: { code: 200, data: [{ id: 50, name: '三楼教室', status: 'ACTIVE' }] } }))
+  const membership = '**/api/identity/me/organizations'
+  let release!: () => void
+  const paused = new Promise<void>(resolve => { release = resolve })
+  await page.route(membership, async route => {
+    await paused
+    await route.fulfill({ json: { code: 200, data: [{ id: 7 }] } })
+  })
+  await page.reload()
+  const floor = page.getByRole('combobox', { name: /楼层/ })
+  const room = page.getByRole('combobox', { name: /教室/ })
+  const loading = page.waitForRequest(membership)
+  await floor.selectOption('3')
+  await loading
+  await floor.selectOption('4')
+  await room.selectOption('50')
+  const response = page.waitForResponse(membership)
+  release()
+  await (await response).finished()
+  await page.getByLabel('申请用途').fill('三楼研讨')
+  await expect(room.locator('option')).toHaveText(['请选择教室', '三楼教室'])
+  await expect(room).toHaveValue('50')
+  await page.getByRole('button', { name: '提交申请' }).click()
+  await expect(page.getByText('三楼研讨')).toBeVisible()
+  expect(writes[0].body).toMatchObject({ floorId: 4, roomId: 50 })
+})
+
 test('限定教室只认直接归属，提交遇到范围变化时刷新并保留表单', async ({ page }) => {
   const { writes } = await setup(page, 'applicant')
   let member = true
@@ -326,4 +394,50 @@ test('登录失效后收起受保护页面并要求重新登录', async ({ page 
   await expect(page.getByText('登录已过期，请重新登录。')).toBeVisible()
   await expect(page.getByRole('navigation')).toHaveCount(0)
   expect(await page.evaluate(() => sessionStorage.getItem('platform.accessToken'))).toBeNull()
+})
+
+test('审计可按工单编号查询报修记录，切换业务不沿用旧条件', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await setup(page)
+  const requests: string[] = []
+  await page.route('**/api/support/audit-events?**', async route => {
+    const url = new URL(route.request().url())
+    const params = url.searchParams
+    expect(params.get('page')).toBe('1')
+    if (params.get('moduleCode') === 'M2') {
+      expect(params.get('targetType')).toBe('CLASSROOM_APPLICATION')
+      expect(params.has('targetId')).toBe(false)
+      return route.fallback()
+    }
+    expect(params.get('moduleCode')).toBe('M3')
+    expect(params.get('targetType')).toBe('maintenance-ticket')
+    const targetId = params.get('targetId') || ''
+    requests.push(targetId)
+    if (targetId === '99') return route.fulfill({ status: 503, json: { code: 503, msg: '查询暂时不可用' } })
+    return route.fulfill({ json: { code: 200, data: [{
+      id: 2, actionCode: 'ESCALATE', targetId: '18', occurredAt: sample.startsAt, outcome: 'SUCCESS',
+      detail: { status: 'IN_PROGRESS', roomId: 42, escalationLevel: 2 },
+    }] } })
+  })
+  await page.getByRole('link', { name: '操作审计' }).click()
+  await expect(page.getByText('座位确认')).toBeVisible()
+  const sources = page.getByRole('group', { name: '审计业务' })
+  await sources.getByRole('button', { name: '物业报修' }).click()
+  await expect(page.getByText('超时升级')).toBeVisible()
+  await expect(page.getByText('维修中')).toBeVisible()
+  await expect(page.getByText('工单编号 18 · 房间 #42 · 已升级 2 次')).toBeVisible()
+  const field = page.getByLabel('工单编号')
+  await field.fill(' 18 ')
+  await page.getByRole('button', { name: '查询' }).click()
+  await expect(page.getByText('超时升级')).toBeVisible()
+  expect(requests).toEqual(['', '18'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await field.fill('99')
+  await page.getByRole('button', { name: '查询' }).click()
+  await expect(page.getByRole('alert')).toContainText('查询暂时不可用')
+  await expect(page.getByText('超时升级')).toHaveCount(0)
+  await sources.getByRole('button', { name: '教室预约' }).click()
+  await expect(page.getByLabel('申请编号')).toHaveValue('')
+  await expect(page.getByText('座位确认')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })

@@ -3,16 +3,6 @@ import { ref } from 'vue'
 export const applications = '/classroom/applications'
 export const submittedId = ref('')
 
-// 预约响应只含房间 ID，复用本次浏览已加载的公共目录，未知房间明确显示编号。
-const roomNames = new Map<number, string>()
-
-export function rememberRoom(id: number, name: string) {
-  roomNames.set(id, name)
-}
-
-export function roomLabel(id: number) {
-  return roomNames.get(id) || '教室 #' + id
-}
 export const statuses = {
   FIRST_REVIEW: '待初审', FINAL_REVIEW: '待终审', AWAITING_SEAT_CONFIRMATION: '待座位确认',
   CONFIRMED: '预约成功', REJECTED: '已驳回', EXPIRED: '已过期', SEAT_CONFLICT: '预约未成功',

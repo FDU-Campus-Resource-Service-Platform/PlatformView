@@ -24,8 +24,8 @@ async function submit() {
       <div class="brand"><Landmark :size="34" />校园资源服务平台</div>
       <div class="caption">
         <span>复旦大学</span>
-        <h1>教室预约</h1>
-        <p>申请整间教室，查看预约进度与审批结果。</p>
+        <h1>校园空间服务</h1>
+        <p>预约教室、提交报修，随时查看办理进度。</p>
       </div>
     </section>
     <section class="credentials">
