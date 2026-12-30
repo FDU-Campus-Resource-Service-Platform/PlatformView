@@ -175,3 +175,49 @@ test('登录失效后收起受保护页面并要求重新登录', async ({ page 
   await expect(page.getByRole('navigation')).toHaveCount(0)
   expect(await page.evaluate(() => sessionStorage.getItem('platform.accessToken'))).toBeNull()
 })
+
+test('审计可按工单编号查询报修记录，切换业务不沿用旧条件', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await setup(page)
+  const requests: string[] = []
+  await page.route('**/api/support/audit-events?**', async route => {
+    const url = new URL(route.request().url())
+    const params = url.searchParams
+    expect(params.get('page')).toBe('1')
+    if (params.get('moduleCode') === 'M2') {
+      expect(params.get('targetType')).toBe('CLASSROOM_APPLICATION')
+      expect(params.has('targetId')).toBe(false)
+      return route.fallback()
+    }
+    expect(params.get('moduleCode')).toBe('M3')
+    expect(params.get('targetType')).toBe('maintenance-ticket')
+    const targetId = params.get('targetId') || ''
+    requests.push(targetId)
+    if (targetId === '99') return route.fulfill({ status: 503, json: { code: 503, msg: '查询暂时不可用' } })
+    return route.fulfill({ json: { code: 200, data: [{
+      id: 2, actionCode: 'ESCALATE', targetId: '18', occurredAt: sample.startsAt, outcome: 'SUCCESS',
+      detail: { status: 'IN_PROGRESS', roomId: 42, escalationLevel: 2 },
+    }] } })
+  })
+  await page.getByRole('link', { name: '操作审计' }).click()
+  await expect(page.getByText('座位确认')).toBeVisible()
+  const sources = page.getByRole('group', { name: '审计业务' })
+  await sources.getByRole('button', { name: '物业报修' }).click()
+  await expect(page.getByText('超时升级')).toBeVisible()
+  await expect(page.getByText('维修中')).toBeVisible()
+  await expect(page.getByText('工单编号 18 · 房间 #42 · 已升级 2 次')).toBeVisible()
+  const field = page.getByLabel('工单编号')
+  await field.fill(' 18 ')
+  await page.getByRole('button', { name: '查询' }).click()
+  await expect(page.getByText('超时升级')).toBeVisible()
+  expect(requests).toEqual(['', '18'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await field.fill('99')
+  await page.getByRole('button', { name: '查询' }).click()
+  await expect(page.getByRole('alert')).toContainText('查询暂时不可用')
+  await expect(page.getByText('超时升级')).toHaveCount(0)
+  await sources.getByRole('button', { name: '教室预约' }).click()
+  await expect(page.getByLabel('申请编号')).toHaveValue('')
+  await expect(page.getByText('座位确认')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

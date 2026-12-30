@@ -34,7 +34,7 @@ async function access() {
   failed.value = false
   if (!user.value) return
   loading.value = true
-  // 报修可以独立上线。其他业务已有可用入口时，不等待报修权限请求。
+  // 各业务分别查询权限，报修权限尚未返回时，已授权的教室入口仍可使用。
   let maintenanceFailed = false
   const accessCheck = request<TicketAccess>(tickets + '/access').then(value => {
     if (current !== generation || !user.value) return

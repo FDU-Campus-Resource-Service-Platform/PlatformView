@@ -102,10 +102,6 @@ function action(row: QueueItem) {
 </template>
 
 <style scoped>
-.queues { display:flex; gap:6px; margin-bottom:18px; flex-wrap:wrap }
-.queues button { padding:8px 15px; border-radius:9px; color:#435b76; font-weight:550; font-size:14px }
-.queues button:hover { background:#e4edf9 }
-.queues button[aria-pressed=true] { background:#dceafa; color:#174d93 }
 .row-title { flex-wrap:wrap; gap:8px }
 .badge { flex:none }
 .REPORTED,.WAITING_ACCEPTANCE { background:#fff2d4; color:#8a5307 }
@@ -113,8 +109,4 @@ function action(row: QueueItem) {
 .CLOSED { background:#dbf4e9; color:#136b4c }
 .urgent { background:#feecea; color:#af3831 }
 .deadline { display:flex; align-items:center; gap:5px; font-variant-numeric:tabular-nums }
-@media(max-width:540px) {
-  .queues { gap:2px }
-  .queues button { flex:1; padding:8px 3px; font-size:13px }
-}
 </style>

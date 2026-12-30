@@ -1,17 +1,17 @@
 # PlatformView 校园资源服务平台
 
-本分支提供 M2 整教室预约和 M3 物业报修页面。登录后按账号权限显示预约、审批、报修、通知和审计入口。配套后端见 [M2 联调说明](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/95e66abe353149d8d2a095a5dcd06f6ff5c5a644/platform-classroom-service/README.md) 和 [M3 功能分支的需求与验收说明](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/feat/maintenance-ticket-workflow/docs/requirements/m3-maintenance.md)。
+本分支提供 M2 整教室预约和 M3 物业报修页面。登录后按账号权限显示预约、审批、报修、通知和审计入口。配套后端为 [PlatformCloud #15](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/pull/15) 的模块化单体，联调时可对照 [M2 教室审批](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/64cf7dc6b3400bac66b4a34d3e900f744c181749/platform-classroom/README.md) 和 [M3 报修验收](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/64cf7dc6b3400bac66b4a34d3e900f744c181749/platform-maintenance/README.md)。
 
 ## 本地运行
 
-使用 Node.js 22.12+ 或 24 和 pnpm 11。在本机的 `.env.local` 中将 `API_PROXY_TARGET` 设为可访问的 APISIX 网关源地址，包含协议和端口，省略 `/api` 路径。执行以下命令，在 Vite 输出的本地地址打开页面。
+使用 Node.js 22.12+ 或 24 和 pnpm 11。在本机的 `.env.local` 中将 `API_PROXY_TARGET` 设为单体后端或转发到该后端的网关地址，包含协议和端口，省略 `/api` 路径。执行以下命令，在 Vite 输出的本地地址打开页面。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-生产构建使用同源 `/api`。静态文件位于 `dist/`，页面使用哈希路由。登录令牌只存放在当前标签页的 sessionStorage。前端使用身份、资源、教室、维修和支撑服务的公开接口。M2 和 M3 后端分别向 M1 写入教室占用和房间维修状态。
+生产构建使用同源 `/api`。静态文件位于 `dist/`，页面使用哈希路由。登录令牌只存放在当前标签页的 sessionStorage。前端使用同一后端提供的身份、资源、教室、维修、通知与审计接口。教室和维修模块分别通过 Booking 的公开接口写入整室占用和维修限制。
 
 ## 模块接入
 
@@ -22,7 +22,7 @@ pnpm dev
 
 ## M3 报修联调
 
-登录后从“物业报修”或 `#/maintenance` 打开。页面通过 `GET /api/maintenance/tickets/access` 获取当前账号的能力。未接入 M3 时，已有教室预约入口仍可使用。需同步部署包含下列接口的身份服务与维修服务。
+登录后从“物业报修”或 `#/maintenance` 打开。页面通过 `GET /api/maintenance/tickets/access` 获取当前账号的能力。已有教室入口不依赖报修权限查询成功。联调时请确认后端包含 V16 工单迁移，管理员已授予相应岗位权限。
 
 | 账号权限 | 页面及操作 |
 | --- | --- |
@@ -30,10 +30,12 @@ pnpm dev
 | `maintenance:report` 与 `maintenance:accept` | 原报修人可验收通过或退回返修 |
 | `maintenance:dispatch` | “待派单”和“可改派”对应 `GET /api/maintenance/tickets/dispatch` 及其 `assigned=true` 查询。候选人来自 `GET /api/identity/maintenance-technicians` |
 | `maintenance:operate` | “维修任务”仅显示自己的未关闭工单，可开始维修和提交完工 |
+| `support:audit:read` | 在“操作审计”选择“物业报修”，按工单编号查询操作人、状态、房间和升级次数 |
+| `support:notification:read` | 在“站内通知”查看派单、超时、完工或验收提醒 |
 
 使用三个独立账号验收同一工单。报修人提交后，调度员从列表选人，维修人员开始维修并提交完工。报修人先退回，维修人员再次完工，再验收通过并评分。各角色用“刷新”查看其他人的操作结果。
 
-改派时，页面会向 `POST /api/maintenance/tickets/{id}/assignment` 同时提交 `technicianUserId` 和 `previousTechnicianUserId`。若另一人已经改派或目标人员失去权限，页面提示并刷新，避免覆盖已有派单。调度页面仅使用工单摘要，不主动读取参与人详情。维修期间暂停整间房的座位预约，完工待验收和返修时仍保持限制，验收通过后由后台异步解除此工单对应的限制。
+改派时，页面会向 `POST /api/maintenance/tickets/{id}/assignment` 同时提交 `technicianUserId` 和 `previousTechnicianUserId`。若另一人已经改派或目标人员失去权限，页面提示并刷新，避免覆盖已有派单。调度页面仅使用工单摘要，不主动读取参与人详情。维修期间暂停整间房的座位预约，完工待验收和返修时仍保持限制，验收通过时只解除本工单的限制。遇到临时锁冲突时由后台重试，其他有效工单、教室占用或个人预约仍会限制座位。
 
 ## 构建与测试
 
@@ -45,4 +47,4 @@ pnpm test
 
 已安装 Chrome 时可用 `PLAYWRIGHT_CHANNEL=chrome pnpm test`。浏览器测试拦截 API 并使用独立样例，覆盖权限、时间校验、跨日预约、撤销、初审驳回、终审通过、通知已读、审计筛选、会话过期和手机布局。
 
-`tests/maintenance.spec.ts` 使用模拟接口检查报修表单、派单与过期改派、维修完工、验收退回和一次性评价。真实 M1 的下架和恢复需另做跨服务联调。
+`tests/maintenance.spec.ts` 使用模拟接口检查报修表单、派单与过期改派、维修完工、验收退回和一次性评价。`tests/classroom.spec.ts` 同时覆盖 M2 与 M3 审计筛选、查询失败和切换时清空旧记录。浏览器直连单体后端时，还须核对座位搜索与直接预约的结果。

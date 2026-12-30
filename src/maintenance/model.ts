@@ -59,6 +59,12 @@ export const actions: Record<string, string> = {
   COMPLETED: '提交完工', REJECTED: '退回返修', ACCEPTED: '验收通过', EVALUATED: '评价服务',
 }
 
+// 审计使用动作码，工单时间线使用事件名。两者分别由审计接口与工单接口返回。
+export const auditActions: Record<string, string> = {
+  REPORT: '提交报修', ASSIGN: '指派维修人员', START: '开始维修', ESCALATE: '超时升级',
+  COMPLETE: '提交完工', REJECT: '退回返修', ACCEPT: '验收通过', EVALUATE: '评价服务',
+}
+
 export interface TicketEvent {
   id: number
   action: string
