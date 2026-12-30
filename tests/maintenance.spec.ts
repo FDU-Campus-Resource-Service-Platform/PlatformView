@@ -11,7 +11,7 @@ const resources: Record<string, unknown> = {
   '/api/resources/campuses': [{ id: 1, name: '邯郸校区', status: 'ACTIVE' }],
   '/api/resources/campuses/1/buildings': [{ id: 2, name: '第三教学楼', status: 'ACTIVE' }],
   '/api/resources/buildings/2/floors': [{ id: 3, name: '二楼' }],
-  '/api/resources/floors/3/rooms': [{ id: 42, name: '3201 教室', status: 'ACTIVE' }],
+  '/api/resources/floors/3/rooms': [{ id: 42, name: '3201 教室', status: 'ACTIVE', organizationId: 99 }],
   '/api/resources/rooms/42': { id: 42, name: '3201 教室', code: '3201' },
   '/api/resources/rooms/42/seats': [{ id: 6, name: '靠窗 6 号', code: '06' }],
 }

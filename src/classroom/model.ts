@@ -5,7 +5,7 @@ export const submittedId = ref('')
 
 export const statuses = {
   FIRST_REVIEW: '待初审', FINAL_REVIEW: '待终审', AWAITING_SEAT_CONFIRMATION: '待座位确认',
-  CONFIRMED: '预约成功', REJECTED: '已驳回', EXPIRED: '已过期', SEAT_CONFLICT: '时段冲突',
+  CONFIRMED: '预约成功', REJECTED: '已驳回', EXPIRED: '已过期', SEAT_CONFLICT: '预约未成功',
   CANCELLING: '撤销中', CANCELLED: '已撤销',
 }
 
@@ -23,7 +23,7 @@ export interface Booking {
 export const actions: Record<string, string> = {
   SUBMITTED: '提交申请', FIRST_APPROVE: '初审通过', FIRST_REJECT: '初审驳回',
   FINAL_APPROVE: '终审通过', FINAL_REJECT: '终审驳回', APPROVAL_EXPIRED: '审批超时',
-  CONFIRMED: '座位确认', EXPIRED: '占用过期', SEAT_CONFLICT: '时段冲突',
+  CONFIRMED: '座位确认', EXPIRED: '占用过期', SEAT_CONFLICT: '教室不可用或时段冲突',
   CANCELLING: '申请撤销', CANCELLED: '撤销完成',
 }
 

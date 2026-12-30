@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { matchesAction } from './receipts'
 import { Check, CircleCheck, DoorOpen, X } from '@lucide/vue'
 import { ApiError, errorMessage, request } from '../api'
 import { applications, canCancel, interval, statuses, submittedId, type Booking, type Status } from './model'
@@ -19,7 +20,8 @@ const decision = ref<'APPROVE' | 'REJECT'>('APPROVE')
 const comment = ref('')
 const saving = ref(false)
 const problem = ref('')
-const success = ref(mine && submittedId.value ? '申请已提交，等待初审。' : '')
+const submission = mine ? submittedId.value : ''
+const success = ref(submission ? '申请已提交，等待初审。' : '')
 submittedId.value = ''
 const canSubmit = computed(() => !saving.value && (mine || comment.value.trim().length > 0))
 
@@ -41,7 +43,12 @@ async function save() {
   const url = applications + '/' + encodeURIComponent(id) + '/' + (mine ? 'cancel' : queue)
   try {
     const result = await request<Status>(url, mine ? {} : { decision: decision.value, comment: comment.value.trim() })
-    if (!result || !statuses[result]) throw new Error()
+    if (!matchesAction(queue, decision.value, result)) {
+      problem.value = '回执与本次操作不符，请核对最新状态，避免重复操作。'
+      modal.value?.close()
+      await load()
+      return
+    }
     success.value = (mine ? '' : '审批已提交，') + statuses[result]
     modal.value?.close()
     await load()
@@ -68,7 +75,10 @@ onUnmounted(() => clearInterval(poll))
     <h1>{{ title }}</h1>
     <RouterLink v-if="mine" class="primary" :to="{ name: 'apply' }">预约教室</RouterLink>
   </div>
-  <div v-if="success" role="status" class="success"><CircleCheck :size="18" />{{ success }}</div>
+  <div v-if="success" role="status" class="success">
+    <CircleCheck :size="18" />
+    <span>{{ success }}<small v-if="submission && !selected">申请编号 {{ submission }}</small></span>
+  </div>
   <p v-if="problem && !modal?.open" role="alert" class="error">{{ problem }}</p>
   <ListPanel :busy="busy" :error="error" :count="rows.length" :page="page" :size="size"
     :empty="mine ? '还没有预约申请' : '暂无待审批的申请'" @load="load">
@@ -81,6 +91,7 @@ onUnmounted(() => clearInterval(poll))
         </div>
         <p class="when">{{ interval(row) }}</p>
         <p class="purpose-text">{{ row.purpose }}</p>
+        <p v-if="row.status === 'SEAT_CONFLICT'">教室不可用或时段冲突，请更换教室或时段后重新申请。</p>
         <small><template v-if="!mine">申请人 #{{ row.applicantId }} · </template>申请编号 {{ row.id }}</small>
       </div>
       <button v-if="!mine" class="secondary" @click="open(row)">处理审批</button>

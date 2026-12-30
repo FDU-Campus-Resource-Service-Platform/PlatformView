@@ -1,6 +1,6 @@
 # PlatformView 校园资源服务平台
 
-本分支提供 M2 整教室预约和 M3 物业报修页面。登录后按账号权限显示预约、审批、报修、通知和审计入口。配套后端为 [PlatformCloud #15](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/pull/15) 的模块化单体，联调时可对照 [M2 教室审批](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/64cf7dc6b3400bac66b4a34d3e900f744c181749/platform-classroom/README.md) 和 [M3 报修验收](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/64cf7dc6b3400bac66b4a34d3e900f744c181749/platform-maintenance/README.md)。
+本分支提供 M2 整教室预约和 M3 物业报修页面。登录后按账号权限显示预约、审批、报修、通知和审计入口。联合验收使用同时包含 [M2 教室审批与准入](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/main/platform-classroom/README.md) 和 [M3 维修工单](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/pull/15) 的单体后端。报修流程见 [M3 报修验收](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/64cf7dc6b3400bac66b4a34d3e900f744c181749/platform-maintenance/README.md)。
 
 ## 本地运行
 
@@ -17,8 +17,9 @@ pnpm dev
 
 - `src/api.ts` 处理登录、令牌、统一响应和会话失效。`src/main.ts` 注册路由，`src/App.vue` 管理导航。其他业务模块可与 `src/classroom/` 并列组织。
 - M2 根据本人列表、两级待办、收件箱和审计查询的只读响应显示入口。业务操作由后端再次鉴权。三人联调需要申请人、初审人、终审人三个不同身份。
+- 申请页只在有启用的限定教室时读取 `GET /api/identity/me/organizations`。按直接归属显示候选教室，读取失败时保留全校开放教室并提示重试。提交返回 8112 时更新教室列表，保留用途和时段。最终占用由后端复核，`SEAT_CONFLICT` 可表示教室不可用或已有时段冲突。
 - 开始和结束时间采用上海本地时间。终审通过进入待座位确认，待确认和撤销中的申请每 8 秒刷新一次。后端列表仅提供房间 ID，已加载的目录可显示教学楼和教室名，其他记录显示教室编号。
-- `src/shared/` 中的房间选择器、房间名称缓存和分页列表由 M2、M3 共用。
+- `src/shared/` 中的房间选择器、房间名称缓存和分页列表由 M2、M3 共用。只有预约页向 `RoomPicker` 传入院系筛选函数。报修页可以选择其他院系的启用教室，两端均排除停用教室。
 
 ## M3 报修联调
 

@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { matchesSubmission } from './receipts'
 import { ArrowRight, CalendarDays, Clock3, MapPin, Send } from '@lucide/vue'
-import { request, errorMessage } from '../api'
+import { ApiError, request, errorMessage } from '../api'
 import { applications, shanghaiNow, submittedId, type Booking } from './model'
+import { eligibleRooms } from './roomEligibility'
 import RoomPicker from '../shared/RoomPicker.vue'
 import type { RoomSelection } from '../shared/rooms'
 import DatePicker from './DatePicker.vue'
 
+const picker = ref<InstanceType<typeof RoomPicker>>()
 const place = ref<RoomSelection>({ label: '' })
 const router = useRouter()
 const now = ref(shanghaiNow())
@@ -37,14 +40,21 @@ async function submit() {
   busy.value = true
   message.value = ''
   try {
-    const booking = await request<Booking>(applications, {
-      floorId, roomId, purpose: purpose.value.trim(), startsAt: startsAt.value, endsAt: endsAt.value,
-    })
-    if (!booking?.id) throw new Error()
+    const payload = { floorId, roomId, purpose: purpose.value.trim(), startsAt: startsAt.value, endsAt: endsAt.value }
+    const booking = await request<Booking>(applications, payload)
+    if (!matchesSubmission(booking, payload)) {
+      message.value = '提交回执与申请不符，请先查看“我的申请”，避免重复提交。'
+      return
+    }
     submittedId.value = booking.id
     await router.push({ name: 'mine' })
   } catch (error) {
-    message.value = errorMessage(error) + ' 重试前请先查看“我的申请”。'
+    if (error instanceof ApiError && error.code === 8112) {
+      message.value = '教室已不可用或不在可申请范围内，请重新选择。'
+      await picker.value?.reloadRooms()
+    } else {
+      message.value = errorMessage(error) + ' 重试前请先查看“我的申请”。'
+    }
   } finally { busy.value = false }
 }
 
@@ -60,7 +70,8 @@ onUnmounted(() => clearInterval(timer))
   <form class="reservation" @submit.prevent="submit">
     <section class="panel place">
       <h2><MapPin />选择教室</h2>
-      <RoomPicker :busy="busy" @change="place = $event" />
+      <RoomPicker ref="picker" :busy="busy" :filter-rooms="eligibleRooms"
+        @change="place = $event; if ($event.roomId) message = ''" />
       <label class="purpose">申请用途
         <textarea v-model="purpose" maxlength="300" rows="5" required placeholder="请说明活动内容、使用需求等，供审批人参考。" :disabled="busy" />
         <small>{{ purpose.length }} / 300</small>

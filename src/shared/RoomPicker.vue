@@ -4,9 +4,12 @@ import { ChevronDown } from '@lucide/vue'
 import { errorMessage, request } from '../api'
 import { rememberRoom, type RoomSelection } from './rooms'
 
-defineProps<{ busy: boolean }>()
+const props = defineProps<{
+  busy: boolean
+  filterRooms?: (active: Place[]) => Promise<{ rooms: Place[]; warning: string }>
+}>()
 const emit = defineEmits<{ change: [location: RoomSelection] }>()
-interface Place { id: number; name: string; status?: string }
+interface Place { id: number; name: string; status?: string; organizationId?: number | null }
 const labels = ['校区', '教学楼', '楼层', '教室']
 const choices = ref<Place[][]>([[], [], [], []])
 const selection = ref<(number | undefined)[]>([undefined, undefined, undefined, undefined])
@@ -18,7 +21,7 @@ let retryLevel = 0
 
 async function load(level: number) {
   const version = ++loadId
-  loadError.value = ''
+  if (level < labels.length) loadError.value = ''
   for (let i = level; i < labels.length; i++) {
     selection.value[i] = undefined
     choices.value[i] = []
@@ -31,15 +34,25 @@ async function load(level: number) {
   try {
     const data = await request<Place[]>('/resources' + paths[level])
     if (version !== loadId) return
-    const active = (data ?? []).filter(item => level === 2 || item.status === 'ACTIVE')
+    let active = (data ?? []).filter(item => level === 2 || item.status === 'ACTIVE')
     if (level === 3) {
+      if (props.filterRooms) {
+        const { rooms, warning } = await props.filterRooms(active)
+        if (version !== loadId) return
+        active = rooms
+        if (warning) {
+          loadError.value = warning
+          retryLevel = level
+        }
+      }
       const buildingName = choices.value[1].find(item => item.id === building)?.name
       for (const room of active) rememberRoom(room.id, [buildingName, room.name].filter(Boolean).join(' · '))
     }
     choices.value[level] = active
     if (!active.length) {
       retryLevel = level
-      loadError.value = '当前没有可用的' + labels[level] + '，请更换位置或重新加载。'
+      loadError.value ||= level === 3 && props.filterRooms ? '当前楼层没有可申请的教室，请更换楼层或重试。'
+        : '当前没有可用的' + labels[level] + '，请更换位置或重新加载。'
     } else if (active.length === 1 && level !== 3) {
       selection.value[level] = active[0].id
       await load(level + 1)
@@ -54,6 +67,7 @@ async function load(level: number) {
   }
 }
 
+defineExpose({ reloadRooms: () => load(3) })
 onMounted(() => load(0))
 onUnmounted(() => { loadId++ })
 </script>
@@ -69,5 +83,5 @@ onUnmounted(() => { loadId++ })
       </span>
     </label>
   </div>
-  <div v-if="loadError" class="warning" role="alert">{{ loadError }}<button type="button" @click="load(retryLevel)">重试</button></div>
+  <div v-if="loadError" class="warning" role="alert">{{ loadError }}<button type="button" :disabled="busy" @click="load(retryLevel)">重试</button></div>
 </template>
