@@ -80,6 +80,7 @@ onUnmounted(() => clearInterval(poll))
         </div>
         <p class="when">{{ interval(row) }}</p>
         <p class="purpose-text">{{ row.purpose }}</p>
+        <p v-if="row.status === 'SEAT_CONFLICT'">教室不可用或时段冲突，请更换教室或时段后重新申请。</p>
         <small><template v-if="!mine">申请人 #{{ row.applicantId }} · </template>申请编号 {{ row.id }}</small>
       </div>
       <button v-if="!mine" class="secondary" @click="open(row)">处理审批</button>

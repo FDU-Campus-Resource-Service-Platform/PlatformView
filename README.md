@@ -4,7 +4,7 @@
 
 ## 本地运行
 
-使用 Node.js 22.12+ 或 24 和 pnpm 11。在本机的 `.env.local` 中将 `API_PROXY_TARGET` 设为可访问的 APISIX 网关源地址，包含协议和端口，省略 `/api` 路径。执行以下命令，在 Vite 输出的本地地址打开页面。
+使用 Node.js 22.12+ 或 24 和 pnpm 11。在本机的 `.env.local` 中将 `API_PROXY_TARGET` 设为单体后端或转发到该后端的网关地址，包含协议和端口，省略 `/api` 路径。执行以下命令，在 Vite 输出的本地地址打开页面。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -17,6 +17,7 @@ pnpm dev
 
 - `src/api.ts` 处理登录、令牌、统一响应和会话失效。`src/main.ts` 注册路由，`src/App.vue` 管理导航。其他业务模块可与 `src/classroom/` 并列组织。
 - M2 根据本人列表、两级待办、收件箱和审计查询的只读响应显示入口。业务操作由后端再次鉴权。三人联调需要申请人、初审人、终审人三个不同身份。
+- 申请页只在有启用的限定教室时读取 `GET /api/identity/me/organizations`。按直接归属显示候选教室，读取失败时保留全校开放教室并提示重试。提交返回 8112 时更新教室列表，保留用途和时段。最终占用由后端复核，`SEAT_CONFLICT` 可表示教室不可用或已有时段冲突。 单体后端约定见 [教室联调说明](https://github.com/FDU-Campus-Resource-Service-Platform/PlatformCloud/blob/main/platform-classroom/README.md)。
 - 开始和结束时间采用上海本地时间。终审通过进入待座位确认，待确认和撤销中的申请每 8 秒刷新一次。后端列表仅提供房间 ID，已加载的目录可显示教学楼和教室名，其他记录显示教室编号。
 
 ## 构建与测试

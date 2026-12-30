@@ -2,11 +2,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, CalendarDays, ChevronDown, Clock3, MapPin, Send } from '@lucide/vue'
-import { request, errorMessage } from '../api'
+import { ApiError, request, errorMessage } from '../api'
 import { applications, rememberRoom, shanghaiNow, submittedId, type Booking } from './model'
+import { eligibleRooms, type Place } from './roomEligibility'
 import DatePicker from './DatePicker.vue'
 
-interface Place { id: number; name: string; status?: string }
 const router = useRouter()
 const labels = ['校区', '教学楼', '楼层', '教室']
 const choices = ref<Place[][]>([[], [], [], []])
@@ -38,27 +38,38 @@ let retryLevel = 0
 
 async function load(level: number) {
   const version = ++loadId
+  if (level >= labels.length) {
+    message.value = ''
+    return
+  }
   loadError.value = ''
   for (let i = level; i < labels.length; i++) {
     selection.value[i] = undefined
     choices.value[i] = []
   }
-  if (level >= labels.length) return
   fetching.value = level
   const [campus, building, floor] = selection.value
   const paths = ['/campuses', '/campuses/' + campus + '/buildings', '/buildings/' + building + '/floors', '/floors/' + floor + '/rooms']
   try {
     const data = await request<Place[]>('/resources' + paths[level])
     if (version !== loadId) return
-    const active = (data ?? []).filter(item => level === 2 || item.status === 'ACTIVE')
+    let active = (data ?? []).filter(item => level === 2 || item.status === 'ACTIVE')
     if (level === 3) {
+      const { rooms, warning } = await eligibleRooms(active)
+      if (version !== loadId) return
+      active = rooms
+      if (warning) {
+        loadError.value = warning
+        retryLevel = level
+      }
       const buildingName = choices.value[1].find(item => item.id === building)?.name
       for (const room of active) rememberRoom(room.id, [buildingName, room.name].filter(Boolean).join(' · '))
     }
     choices.value[level] = active
     if (!active.length) {
       retryLevel = level
-      loadError.value = '当前没有可用的' + labels[level] + '，请更换位置或重新加载。'
+      loadError.value ||= level === 3 ? '当前楼层没有可申请的教室，请更换楼层或重试。'
+        : '当前没有可用的' + labels[level] + '，请更换位置或重新加载。'
     } else if (active.length === 1 && level !== 3) {
       selection.value[level] = active[0].id
       await load(level + 1)
@@ -87,7 +98,12 @@ async function submit() {
     submittedId.value = booking.id
     await router.push({ name: 'mine' })
   } catch (error) {
-    message.value = errorMessage(error) + ' 重试前请先查看“我的申请”。'
+    if (error instanceof ApiError && error.code === 8112) {
+      message.value = '教室已不可用或不在可申请范围内，请重新选择。'
+      await load(3)
+    } else {
+      message.value = errorMessage(error) + ' 重试前请先查看“我的申请”。'
+    }
   } finally { busy.value = false }
 }
 
@@ -114,7 +130,7 @@ onUnmounted(() => { clearInterval(timer); loadId++ })
           </span>
         </label>
       </div>
-      <div v-if="loadError" class="warning" role="alert">{{ loadError }}<button type="button" @click="load(retryLevel)">重试</button></div>
+      <div v-if="loadError" class="warning" role="alert">{{ loadError }}<button type="button" :disabled="busy" @click="load(retryLevel)">重试</button></div>
       <label class="purpose">申请用途
         <textarea v-model="purpose" maxlength="300" rows="5" required placeholder="请说明活动内容、使用需求等，供审批人参考。" :disabled="busy" />
         <small>{{ purpose.length }} / 300</small>
