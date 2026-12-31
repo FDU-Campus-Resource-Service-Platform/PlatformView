@@ -9,6 +9,7 @@ import './style.css'
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
+    { path: '/seat', name: 'seat', component: () => import('./seat/SeatPage.vue') },
     { path: '/classroom/apply', name: 'apply', component: ApplyPage },
     { path: '/classroom/mine', name: 'mine', component: BookingList },
     { path: '/classroom/first-review', name: 'first-review', component: BookingList },

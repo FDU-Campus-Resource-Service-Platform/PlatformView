@@ -4,8 +4,8 @@ import { useRoute } from 'vue-router'
 import { Bell, ScrollText, Search } from '@lucide/vue'
 import { errorMessage, request, user } from '../api'
 import { actions, stamp, statuses, type Status } from './model'
-import ListPanel from './ListPanel.vue'
-import { usePage } from './usePage'
+import ListPanel from '../shared/ListPanel.vue'
+import { usePage } from '../shared/usePage'
 
 interface Notice {
   id: number; title: string; content: string; status: string; createdAt: string
