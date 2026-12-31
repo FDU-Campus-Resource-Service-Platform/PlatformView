@@ -5,8 +5,8 @@ import { matchesAction } from './receipts'
 import { Check, CircleCheck, DoorOpen, X } from '@lucide/vue'
 import { ApiError, errorMessage, request } from '../api'
 import { applications, canCancel, interval, roomLabel, statuses, submittedId, type Booking, type Status } from './model'
-import { usePage } from './usePage'
-import ListPanel from './ListPanel.vue'
+import { usePage } from '../shared/usePage'
+import ListPanel from '../shared/ListPanel.vue'
 
 const route = useRoute()
 const queue = String(route.name)

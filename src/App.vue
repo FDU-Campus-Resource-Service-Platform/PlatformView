@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, CalendarDays, ClipboardCheck, FileText, Landmark, LogOut, ScrollText } from '@lucide/vue'
+import { Armchair, Bell, CalendarDays, ClipboardCheck, FileText, Landmark, LogOut, ScrollText } from '@lucide/vue'
 import LoginPage from './LoginPage.vue'
 import { ApiError, logout, request, restoreSession, user } from './api'
 import { applications } from './classroom/model'
@@ -19,7 +19,9 @@ const nav = [
   { name: 'first-review', title: '初审待办', icon: ClipboardCheck },
   { name: 'final-review', title: '终审待办', icon: ClipboardCheck },
   { name: 'audit', title: '操作审计', icon: ScrollText },
+  { name: 'seat', title: '自习座位', icon: Armchair },
 ]
+provide('seatAudit', computed(() => allowed.value.includes('audit')))
 const links = computed(() => nav.filter(item => allowed.value.includes(item.name)))
 let generation = 0
 
@@ -43,8 +45,10 @@ async function access() {
     if (result.status === 'fulfilled') allowed.value.push(...resources[i].names)
     else if (!(result.reason instanceof ApiError && [1231, 403, 1221].includes(result.reason.code))) failed.value = true
   }
+  // 已有业务入口保留原顺序，只有通知权限的用户也能预约座位。
+  allowed.value.push('seat')
   if (allowed.value.length && !allowed.value.includes(String(route.name))) {
-    await router.replace({ name: allowed.value[0] })
+    await router.replace({ name: links.value[0]?.name ?? allowed.value[0] })
   }
   loading.value = false
 }
@@ -58,6 +62,7 @@ async function exit() {
 
 watch(user, access)
 onMounted(async () => {
+  await router.isReady()
   await restoreSession()
   restoring.value = false
 })
