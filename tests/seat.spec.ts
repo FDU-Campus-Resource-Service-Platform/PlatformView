@@ -50,7 +50,7 @@ test('空候选页继续翻页，预约后可以签到，普通用户看不到�
   await expect(page.getByText(/文科图书馆/)).toBeVisible()
   await page.getByRole('button', { name: '预约', exact: true }).click()
   await page.getByText('确认预约').click()
-  await expect(page.getByRole('status')).toContainText('预约成功')
+  await expect(page.getByRole('status').filter({ hasText: 'A01 预约成功' })).toBeVisible()
   expect(requests[0]).toMatchObject({ campusId: 1, seatId: 42 })
   await page.getByText('立即签到').click()
   await expect(page.getByText('已签到', { exact: true })).toBeVisible()
